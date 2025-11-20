@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recycleku
+</title>
+
+<style>
+  body {
+    background: linear-gradient(to bottom, #dfffe3, #fff);
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+  }
+  .container {
+    max-width: 900px;
+    margin: auto;
+  }
+  .card {
+    background: white;
+    padding: 16px;
+    border-radius: 14px;
+    box-shadow: 0 4px 12px #0001;
+    margin-bottom: 20px;
+  }
+  .flex { display: flex; }
+  .between { justify-content: space-between; }
+  .gap { gap: 20px; }
+  .btn {
+    background: #16a34a;
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .btn:hover { background: #12823d; }
+  .list-item {
+    display: flex;
+    gap: 12px;
+    background: #f8f8f8;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #ddd;
+  }
+  .list-img {
+    width: 80px;
+    height: 80px;
+    border-radius: 10px;
+    background: #eee;
+    object-fit: cover;
+    cursor: pointer;
+  }
+  /* Modal */
+  .modal-bg {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #0008;
+    justify-content: center;
+    align-items: center;
+  }
+  .modal {
+    background: white;
+    padding: 20px;
+    width: 380px;
+    border-radius: 12px;
+  }
+  /* Preview fullscreen */
+  #imgPreviewModal img {
+    max-width: 90%;
+    max-height: 90%;
+    border-radius: 12px;
+  }
+  #imgPreviewModal .close {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: white;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">/;
+
+  <div class="card flex between">
+    <div>
+      <h2>Recycleku</h2>
+      <p>Catat pengelolaan sampah & dapatkan poin
+      .</p>
+    </div>
+
+    <div>
+      <div>Poin Anda:</div>
+      <h3 id="points">0</h3>
+      <button class="btn" onclick="openModal()">Tambah Catatan</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Riwayat Pengelolaan</h3>
+    <div id="list"></div>
+  </div>
+
+  <div class="card">
+    <h3>Leaderboard</h3>
+    <ul id="leader"></ul>
+  </div>
+
+  <button class="btn" onclick="exportData()">Export Data</button>
+  <button class="btn" style="background:#b91c1c" onclick="clearData()">Reset Semua</button>
+
+</div>
+
+<!-- Modal Tambah -->
+<div class="modal-bg" id="modalForm">
+  <div class="modal">
+    <h3>Tambah Catatan</h3>
+
+    <label>Deskripsi</label>
+    <input id="desc" type="text" style="width:100%;padding:8px;margin:6px 0">
+
+    <label>Kategori (opsional)</label>
+    <select id="category" style="width:100%;padding:8px;margin:6px 0">
+      <option value="">Otomatis</option>
+      <option>Plastik</option>
+      <option>Kertas</option>
+      <option>Organik</option>
+      <option>Logam</option>
+      <option>Umum</option>
+    </select>
+
+    <label>Jadwalkan Pickup</label>
+    <input id="schedule" type="datetime-local" style="width:100%;padding:8px;margin:6px 0">
+
+    <label>Foto</label>
+    <input id="image" type="file" accept="image/*" style="margin:6px 0">
+
+    <div class="flex between" style="margin-top:15px">
+      <button onclick="closeModal()">Batal</button>
+      <button class="btn" onclick="saveEntry()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Preview Gambar -->
+<div class="modal-bg" id="imgPreviewModal">
+  <div class="close" onclick="closeImgPreview()">X</div>
+  <img id="previewImageDisplay" src="">
+</div>
+
+<script>
+  let entries = JSON.parse(localStorage.getItem("wt_entries") || "[]");
+  let points = Number(localStorage.getItem("wt_points") || 0);
+
+  document.getElementById("points").innerText = points;
+
+  function save() {
+    localStorage.setItem("wt_entries", JSON.stringify(entries));
+    localStorage.setItem("wt_points", points);
+  }
+
+  function openModal() {
+    document.getElementById("modalForm").style.display = "flex";
+  }
+  function closeModal() {
+    document.getElementById("modalForm").style.display = "none";
+  }
+
+  function heuristic(text) {
+    text = text.toLowerCase();
+    if (/plastik|botol|kemasan|cup/.test(text)) return "Plastik";
+    if (/kertas|koran|majalah/.test(text)) return "Kertas";
+    if (/organik|buah|sayur/.test(text)) return "Organik";
+    if (/kaleng|logam|besi/.test(text)) return "Logam";
+    return "Umum";
+  }
+
+  function pointsFor(cat) {
+    return cat === "Plastik" ? 10 :
+           cat === "Kertas" ? 8 :
+           cat === "Organik" ? 5 :
+           cat === "Logam" ? 12 : 3;
+  }
+
+  function saveEntry() {
+    const desc = document.getElementById("desc").value;
+    let cat = document.getElementById("category").value || heuristic(desc);
+    const sched = document.getElementById("schedule").value;
+    const file = document.getElementById("image").files[0];
+
+    if (!desc) return alert("Deskripsi wajib diisi!");
+
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        addEntryData(desc, cat, sched, reader.result);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      addEntryData(desc, cat, sched, null);
+    }
+  }
+
+  function addEntryData(desc, cat, sched, img) {
+    const p = pointsFor(cat);
+
+    entries.unshift({
+      id: Date.now(),
+      desc,
+      category: cat,
+      scheduled: sched,
+      image: img,
+      createdAt: new Date().toISOString(),
+      points: p
+    });
+
+    points += p;
+    save();
+    render();
+    closeModal();
+  }
+
+  function render() {
+    const list = document.getElementById("list");
+    list.innerHTML = "";
+
+    entries.forEach(en => {
+      let item = document.createElement("div");
+      item.className = "list-item";
+
+      let img = en.image
+        ? `<img src="${en.image}" class="list-img" onclick="showImg('${en.image}')">`
+        : `<div class="list-img" style="display:flex;align-items:center;justify-content:center;color:#999">No Image</div>`;
+
+      item.innerHTML = `
+        ${img}
+        <div>
+          <b>${en.category}</b><br>
+          ${en.desc}<br>
+          <small>${en.scheduled || "-"}</small><br>
+          <small>Poin: ${en.points}</small>
+        </div>
+      `;
+
+      list.appendChild(item);
+    });
+
+    renderLeader();
+    document.getElementById("points").innerText = points;
+  }
+
+  function renderLeader() {
+    const leader = document.getElementById("leader");
+    leader.innerHTML = "";
+
+    const base = {
+      "Anda": points,
+    };
+
+    const arr = Object.entries(base)
+      .sort((a, b) => b[1] - a[1]);
+
+    arr.forEach(([name, pts]) => {
+      leader.innerHTML += `<li>${name}: ${pts} poin</li>`;
+    });
+  }
+
+  function showImg(src) {
+    document.getElementById("previewImageDisplay").src = src;
+    document.getElementById("imgPreviewModal").style.display = "flex";
+  }
+
+  function closeImgPreview() {
+    document.getElementById("imgPreviewModal").style.display = "none";
+  }
+
+  function exportData() {
+    const json = JSON.stringify(entries, null, 2);
+    navigator.clipboard.writeText(json).then(() => {
+      alert("Data telah disalin!");
+    });
+  }
+
+  function clearData() {
+    if (!confirm("Hapus semua data?")) return;
+    entries = [];
+    points = 0;
+    save();
+    render();
+  }
+
+  render();
+</script>
+
+</body>
+</html>
